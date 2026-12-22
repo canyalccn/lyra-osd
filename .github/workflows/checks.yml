@@ -1,0 +1,33 @@
+name: Checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install desktop libraries and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus-daemon python3-gi python3-gi-cairo python3-cairo python3-pil gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 fonts-dejavu-core
+          pipx install ruff==0.17.8
+      - name: Check formatting and service
+        run: |
+          ruff check src packaging scripts tests
+          ruff format --check src packaging scripts tests
+          systemd-analyze verify packaging/lyra-osd.service
+      - name: Run isolated tests
+        run: bash scripts/test.sh
+      - name: Verify source archive
+        run: |
+          /usr/bin/python3 scripts/release.py
+          cd dist
+          sha256sum -c *.sha256
+          unzip -q '*.zip'
+          cd lyra-osd-*/
+          /usr/bin/python3 src/lyra.py --version
+          /usr/bin/python3 src/lyra.py --check-config

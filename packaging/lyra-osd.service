@@ -1,0 +1,23 @@
+[Unit]
+Description=Lyra music controls
+PartOf=graphical-session.target
+After=plasma-plasmashell.service
+
+[Service]
+Type=notify
+TimeoutStartSec=15
+RestartPreventExitStatus=78
+ExecStart=/usr/bin/python3 -B "%h/.local/share/lyra-osd/lyra.py"
+Environment=GDK_BACKEND=wayland
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+NoNewPrivileges=true
+UMask=0077
+LimitCORE=0
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

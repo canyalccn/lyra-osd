@@ -1,0 +1,59 @@
+show_when_player_focused = false  # True allows music popups for all focused players
+show_on_track_reset = true        # Seek back to the beginning of the same song
+# Apply edits with systemctl --user restart lyra-osd
+allow_fullscreen = true   # Use KWin's overlay layer and ignore Plasma DND
+remote_covers = true      # Only the exact mpris:artUrl supplied by the player
+native_notifications = false  # Optional Plasma toast instead of custom panel
+show_on_track_change = true  # false suppresses track-only changes during playback
+idle_unload_minutes = 60     # 0 retains the UI after its first use
+allow_http_fallback = false  # Only for original HTTP links if upgrading to HTTPS fails
+
+# Vertical and horizontal anchors. Examples include bottom-right and middle-center.
+position = "top-left"     # top/middle/bottom + left/center/right
+margin_x = 48             # Inward from the left or right edge, in logical pixels
+margin_y = 44             # Inward from the top or bottom edge
+monitor = -1              # -1 lets KWin choose. Otherwise use a zero-based index
+
+# Dimensions before KDE display scaling
+scale = 1.04              # 0.7 to 2.5, scales text, controls and artwork together
+padding = 16              # Internal spacing, 6 to 48
+extra_width = 0           # 0 to 400 additional pixels for title and slider
+radius = 19               # Rounded corner radius, 0 to 40
+seconds = 3.0             # 0.5 to 30
+fade_in_ms = 0            # No delay before first visible frame
+fade_out_ms = 150
+pause_on_hover = true
+
+[style]
+# Colors accept quoted "#RRGGBB". Album fade affects the artwork side only.
+background = "#101010"
+album_fade = 0.28          # 0 = flat background, 1 = full album color at the edge
+fade_width = 0.68          # Fraction of the card width
+title = "#FAFAFA"
+artist = "#B8B8B8"
+controls = "#F5F5F5"
+play_button = "#F5F5F5"
+play_icon = "#101010"
+volume_bar = "#338CFF"
+volume_track = "#383838"
+volume_thumb = "#FFFFFF"
+border = "#FFFFFF"
+border_opacity = 0.14
+
+[filter]
+# MPRIS names from playerctl -l. An entry also matches its dotted instances.
+music_only = true
+blacklist = []
+trusted_players = [
+    "spotify", "spotifyd", "ncspot", "elisa", "strawberry", "clementine",
+    "audacious", "rhythmbox", "amarok", "tidal", "deezer", "plexamp",
+    "fooyin", "tauon", "mpd", "cider", "deadbeef"
+]
+
+[foreground]
+# These players can show music popups even when their application is focused.
+suppression_exceptions = [
+    "firefox", "librewolf", "waterfox", "floorp", "zen", "chromium",
+    "chrome", "google-chrome", "brave", "vivaldi", "opera", "microsoft-edge",
+    "plasma-browser-integration"
+]
