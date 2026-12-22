@@ -1,10 +1,10 @@
 # Lyra
 
-A compact music overlay for **KDE Plasma 6 on Wayland**. Pause a song, resume it or change tracks to bring up the cover, playback controls and a volume slider. The card stays visible for three seconds by default. Hover to keep it open or right-click to dismiss it.
+A compact music overlay for **KDE Plasma 6 on Wayland**. Pause a song, resume it or change tracks to bring up the cover, playback controls and a volume slider.
 
 ![Lyra showing Afterglow by Sunset Radio, with playback controls and a blue volume slider](docs/preview.png)
 
-Lyra listens for MPRIS events on the session bus. It loads the interface on demand and releases it after an hour of inactivity. No browser extension is required.
+Lyra listens for MPRIS events on the session bus. It loads the interface on demand and releases it after an hour of inactivity.
 
 ## Install or upgrade
 
