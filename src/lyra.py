@@ -31,13 +31,17 @@ from media import (
     volume,
 )
 from players import Players, cancel
+from shortcuts import VolumeKeys
+from sound import SystemVolume, VolumeControls
 
 V = GLib.Variant
 
 
-class Lyra(Players, Artwork):
+class Lyra(Players, Artwork, VolumeControls):
     def __init__(self, opts):
         self.opts = opts
+        self.output = None
+        self.reset_volume()
         self.focus = Focus(self)
         self.reset_timer = 0
         self.first_focus = 0
@@ -47,8 +51,14 @@ class Lyra(Players, Artwork):
         self.misses = OrderedDict()
         self.resume_target = None
         self.resume_order = {}
+        self.resume_levels = {}
         if opts.resumed:
             try:
+                levels = json.loads(os.environ.pop("LYRA_UNMUTE", "{}"))
+                if isinstance(levels, dict):
+                    self.resume_levels = {
+                        name: n for name, n in levels.items() if type(n) is int and 0 < n <= 100
+                    }
                 self.resume_target, order = json.loads(os.environ.pop("LYRA_PRIORITY", "[null,[]]"))
                 self.resume_order = {name: -rank for rank, name in enumerate(order, 1)}
             except (ValueError, TypeError):
@@ -139,6 +149,19 @@ class Lyra(Players, Artwork):
                 reply = bus.call_finish(res)
                 answer = reply.unpack() if reply.get_size() <= 7 * 1024 * 1024 else None
             except GLib.Error as e:
+                if (
+                    method == "Set"
+                    and interface == PROP
+                    and dest in self.players
+                    and Gio.DBusError.get_remote_error(e)
+                    in (
+                        "org.freedesktop.DBus.Error.PropertyReadOnly",
+                        "org.freedesktop.DBus.Error.NotSupported",
+                        "org.freedesktop.DBus.Error.UnknownProperty",
+                        "org.mpris.MediaPlayer2.Player.Error.NotSupported",
+                    )
+                ):
+                    self.players[dest]["_readonly"] = True
                 if self.opts.debug:
                     print(method, e, file=sys.stderr)
                 answer = None
@@ -195,11 +218,12 @@ class Lyra(Players, Artwork):
         cancel(self.first_focus)
         self.first_focus = 0
         if self.active and not self.blocked():
-            self.load_cover(self.players[self.active]["Metadata"])
+            self.load_cover(self.players[self.active].get("Metadata", {}))
             self.show()
         return False
 
     def idle_after_hide(self):
+        self.reset_volume()
         self.finish_pause()
         self.stop_art()
         cancel(self.idle)
@@ -257,7 +281,12 @@ class Lyra(Players, Artwork):
             self.notify()
         return False
 
-    def open_panel(self):
+    def open_panel(self, target=None, compact=False):
+        target = target or self.opts.slider_target
+        if target != "system" and self.output:
+            self.output.hide()
+        self.target = target
+        self.compact = compact
         cancel(self.idle)
         self.idle = 0
         if not self.panel:
@@ -266,6 +295,10 @@ class Lyra(Players, Artwork):
             self.panel = Panel(self)
         self.close_note()
         self.panel.show()
+        if self.target == "system":
+            if self.output is None:
+                self.output = SystemVolume(self)
+            self.output.request()
 
     def notify(self):
         if self.pending:
@@ -280,7 +313,11 @@ class Lyra(Players, Artwork):
             ("Next", "⏭"),
             ("dial", "Volume"),
         ]:
-            if permitted(p, key) and (key != "dial" or volume(p) is not None):
+            if key == "dial" and self.opts.slider_target == "system":
+                buttons.extend([key, label])
+            elif permitted(p, key) and (
+                key != "dial" or (volume(p) is not None and not p.get("_readonly"))
+            ):
                 buttons.extend([key, label])
         hints = {"transient": V("b", True), "category": V("s", "music"), "urgency": V("y", 1)}
         if self.cover:
@@ -329,7 +366,7 @@ class Lyra(Players, Artwork):
             if not (self.pending or self.timer or self.notify_wait):
                 self.finish_pause()
         elif m == "ActionInvoked" and len(args) > 1 and self.active == self.note_player:
-            if len(args) > 1 and args[1] == "dial":
+            if args[1] == "dial":
                 self.open_panel()
             else:
                 self.control(args[1])
@@ -387,11 +424,22 @@ def main():
     if reply.unpack()[0] != 1:
         sys.exit("Lyra is already running. Stop it before switching modes.")
     app.focus.start()
+    keys = VolumeKeys(app)
+    keys.start()
 
     def recycle():
         # A fresh process image releases GTK, fonts, Cairo and allocator arenas.
         # The PID and service stay intact. Reconnect quietly to existing players.
-        os.environ["LYRA_PRIORITY"] = json.dumps(app.priority_snapshot())
+        snapshot = app.priority_snapshot()
+        os.environ["LYRA_PRIORITY"] = json.dumps(snapshot)
+        os.environ["LYRA_UNMUTE"] = json.dumps(
+            {
+                name: app.players[name]["_unmute"]
+                for name in snapshot[1]
+                if "_unmute" in app.players[name] and app.players[name].get("Volume") == 0
+            }
+        )
+        keys.stop()
         app.focus.stop()
         app.bus.close_sync(None)
         os.environ["LYRA_IDLE_RESTART"] = "1"
@@ -401,6 +449,7 @@ def main():
     loop = GLib.MainLoop()
 
     def quit_loop():
+        keys.stop()
         app.focus.stop()
         app.clear()
         loop.quit()

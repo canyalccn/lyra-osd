@@ -1,49 +1,56 @@
-show_when_player_focused = false  # True allows music popups for all focused players
-show_on_track_reset = true        # Seek back to the beginning of the same song
-# Apply edits with systemctl --user restart lyra-osd
-allow_fullscreen = true   # Use KWin's overlay layer and ignore Plasma DND
-remote_covers = true      # Only the exact mpris:artUrl supplied by the player
-native_notifications = false  # Optional Plasma toast instead of custom panel
-show_on_track_change = true  # false suppresses track-only changes during playback
-idle_unload_minutes = 60     # 0 retains the UI after its first use
-allow_http_fallback = false  # Only for original HTTP links if upgrading to HTTPS fails
+# Edit ~/.config/lyra-osd/config.toml, then run systemctl --user restart lyra-osd
+# Keep general settings above [style]. Edit each key in place to avoid duplicates.
 
-# Vertical and horizontal anchors. Examples include bottom-right and middle-center.
-position = "top-left"     # top/middle/bottom + left/center/right
-margin_x = 48             # Inward from the left or right edge, in logical pixels
-margin_y = 44             # Inward from the top or bottom edge
-monitor = -1              # -1 lets KWin choose. Otherwise use a zero-based index
+# Playback
+show_when_player_focused = false  # Use true to see music controls while using the player.
+show_on_track_reset = true        # Show when Previous restarts the current song.
+show_on_track_change = true       # Use false to hide track-only changes, including skips and autoplay.
+allow_fullscreen = true           # Show over games and bypass Do Not Disturb. Use false to respect DND.
+native_notifications = false      # Use true for Plasma notifications on playback events. Volume keys still use Lyra.
+idle_unload_minutes = 60          # Release the UI after an idle hour. Use 0 to keep it loaded after first use.
 
-# Dimensions before KDE display scaling
-scale = 1.04              # 0.7 to 2.5, scales text, controls and artwork together
-padding = 16              # Internal spacing, 6 to 48
-extra_width = 0           # 0 to 400 additional pixels for title and slider
-radius = 19               # Rounded corner radius, 0 to 40
-seconds = 3.0             # 0.5 to 30
-fade_in_ms = 0            # No delay before first visible frame
-fade_out_ms = 150
-pause_on_hover = true
+# Artwork comes from the player. Lyra never searches by song title.
+remote_covers = true         # Use false for local artwork only, e.g. on a metered connection.
+allow_http_fallback = false  # Use true only for HTTP covers that fail over HTTPS. HTTP is unencrypted.
+
+# Placement in logical pixels. Centered axes ignore their margin.
+position = "top-left"  # Combine top/middle/bottom with left/center/right, e.g. "bottom-center".
+margin_x = 48          # Increase to move farther from the left or right edge.
+margin_y = 44          # Increase to clear a panel at the top or bottom.
+monitor = -1           # Let KWin choose. Use 0 for the first display or 1 for the second.
+
+# Size and timing
+scale = 1.04       # Resize the whole card (0.7–2.5). Try 1.25 for larger controls.
+padding = 16       # Space inside the card (6–48). Try 10 for a tighter layout.
+extra_width = 0    # Add 0–400 pixels. Try 80 for long titles and a wider slider.
+radius = 19        # Corner radius (0–40). Use 0 for square corners.
+seconds = 3.0      # Display time including fade-out (0.5–30). Try 5 for more time to read.
+fade_in_ms = 0     # Show immediately. Try 300 for a gradual fade while covers load (0–500 ms).
+fade_out_ms = 150  # Use 0 for instant dismissal. Limited to 500 ms or half the display time.
+pause_on_hover = true  # Keep the card open while adjusting volume. Use false to let it time out.
 
 [style]
-# Colors accept quoted "#RRGGBB". Album fade affects the artwork side only.
-background = "#101010"
-album_fade = 0.28          # 0 = flat background, 1 = full album color at the edge
-fade_width = 0.68          # Fraction of the card width
-title = "#FAFAFA"
-artist = "#B8B8B8"
-controls = "#F5F5F5"
-play_button = "#F5F5F5"
-play_icon = "#101010"
-volume_bar = "#338CFF"
-volume_track = "#383838"
-volume_thumb = "#FFFFFF"
-border = "#FFFFFF"
-border_opacity = 0.14
+# Use quoted hex colors such as "#FFFFFF" for white.
+background = "#101010"    # Base color. Try "#000000" for pure black.
+album_fade = 0.28         # Artwork tint strength (0–1). Use 0 for a solid background.
+fade_width = 0.68         # Fraction of the card covered by the gradient. Try 0.5 for half.
+title = "#FAFAFA"         # Song title. Use a dark color on light backgrounds.
+artist = "#B8B8B8"        # Artist name. Match title for equal emphasis.
+controls = "#F5F5F5"      # Previous, next, speaker and percentage. Match title for consistency.
+play_button = "#F5F5F5"   # Circle behind play/pause. Try "#338CFF" to match the slider.
+play_icon = "#101010"     # Play/pause symbol. Use white on a dark button.
+volume_bar = "#338CFF"    # Filled portion. Try "#22C55E" for green.
+volume_track = "#383838"  # Unfilled portion. Keep it distinct from the background.
+volume_thumb = "#FFFFFF"  # Draggable dot. Choose a color visible over both slider colors.
+border = "#FFFFFF"        # Outline color. Try black for a light card.
+border_opacity = 0.14     # Outline strength (0–1). Use 0 to hide the border.
 
 [filter]
-# MPRIS names from playerctl -l. An entry also matches its dotted instances.
-music_only = true
-blacklist = []
+# Find player names with playerctl -l. "firefox" also matches "firefox.instance123".
+music_only = true  # Use false to include videos and other media reported by players.
+blacklist = []     # Always ignore these players, e.g. ["firefox", "vlc"].
+# Add a music player here if it omits audio tags. Explicit video MIME types
+# still count as video. Other players can qualify through audio files or tags.
 trusted_players = [
     "spotify", "spotifyd", "ncspot", "elisa", "strawberry", "clementine",
     "audacious", "rhythmbox", "amarok", "tidal", "deezer", "plexamp",
@@ -51,9 +58,39 @@ trusted_players = [
 ]
 
 [foreground]
-# These players can show music popups even when their application is focused.
+# Allow music popups while these apps have focus, e.g. while reading another browser tab.
+# Use [] to hide them in all focused players when show_when_player_focused is false.
+# Non-music popups stay hidden whenever Lyra detects that the player has focus.
 suppression_exceptions = [
     "firefox", "librewolf", "waterfox", "floorp", "zen", "chromium",
     "chrome", "google-chrome", "brave", "vivaldi", "opera", "microsoft-edge",
     "plasma-browser-integration"
 ]
+
+[volume_behaviour]
+# Choose what the slider displays and adjusts. Ordinary volume keys always control KDE.
+# "app" controls the active player via MPRIS. Lyra can show 53% while KDE shows 100%.
+# "system" controls the default audio output and requires WirePlumber's wpctl.
+slider_target = "app"
+
+# Show Lyra alongside KDE on Volume Up, Down or Mute. The slider keeps its target.
+# Use false for KDE alone on those keys. Dragging a mixer slider never opens Lyra.
+show_on_volume_keys = true
+
+# Want a compact volume card even when all players are closed or stopped?
+# Set this to true with slider_target = "system" and show_on_volume_keys = true.
+# A paused track still gets the full card. The "app" target needs an eligible track.
+show_without_media = false
+
+# Ctrl + Volume Up/Down adjusts only the player. Ctrl + Mute toggles its sound.
+# These shortcuts temporarily show player volume even with a system slider or
+# show_on_volume_keys = false. Use false here to free the shortcuts for other apps.
+app_volume_shortcuts = true
+
+# Choose "Ctrl", "Alt", "Shift" or "Meta". Try "Alt" if Ctrl is already taken.
+# Lyra skips occupied shortcuts. The modifier and step apply only to player shortcuts.
+app_volume_modifier = "Ctrl"
+
+# Percentage points per press (1–100). A step of 5 raises 53% to 58%.
+# Try 2 for finer control. This leaves KDE's own volume step unchanged.
+app_volume_step = 5

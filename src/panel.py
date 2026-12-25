@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""One fixed-size surface. Repaint only on input or player changes."""
+"""One reusable layer surface. Repaint only on input or player changes."""
 
 import math
 import sys
@@ -23,6 +23,8 @@ def surface(rgb):
 W, H = 340, 90
 KEYS = {"Previous": 105, "PlayPause": 142, "Next": 179}
 SX, EX = 209, 295
+SMALL_W, SMALL_H = 182, 42
+SMALL_START, SMALL_END = 42, 137
 
 
 def hit(x, y):
@@ -44,6 +46,8 @@ def draw(
     radius=19,
     style=STYLE_DEFAULTS,
     layouts=None,
+    compact=False,
+    slider=None,
 ):
     def rgb(h):
         return tuple(int(h[i : i + 2], 16) / 255 for i in (0, 2, 4))
@@ -109,8 +113,15 @@ def draw(
     c.set_operator(cairo.OPERATOR_OVER)
     base = style["background"]
     c.translate(pad, pad)
-    rect(1 - pad, 1 - pad, W + 2 * pad - 2, H + 2 * pad - 2, radius)
-    if cover and style["album_fade"] and style["fade_width"]:
+    width, height = (SMALL_W, SMALL_H) if compact else (W, H)
+    rect(
+        1 - pad,
+        1 - pad,
+        width + 2 * pad - 2,
+        height + 2 * pad - 2,
+        min(radius, height / 2 + pad - 1),
+    )
+    if not compact and cover and style["album_fade"] and style["fade_width"]:
         # Interpolate back to the exact base color before the right-hand controls.
         f = style["album_fade"]
         color = "".join(
@@ -123,6 +134,57 @@ def draw(
     ink(style["border"], style["border_opacity"])
     c.set_line_width(1)
     c.stroke()
+
+    def speaker(x, y, muted, size):
+        c.save()
+        c.translate(x, y)
+        c.scale(size, size)
+        ink(style["controls"])
+        c.move_to(-9, -3)
+        for dx, dy in ((-5, -3), (0, -7), (0, 7), (-5, 3), (-9, 3)):
+            c.line_to(dx, dy)
+        c.close_path()
+        c.fill()
+        c.set_line_width(1.6)
+        c.set_line_cap(cairo.LINE_CAP_ROUND)
+        if muted:
+            c.move_to(4, -3)
+            c.line_to(10, 3)
+            c.move_to(4, 3)
+            c.line_to(10, -3)
+        else:
+            for r in (5, 9):
+                c.new_sub_path()
+                c.arc(0, 0, r, -0.75, 0.75)
+        c.stroke()
+        c.restore()
+
+    def paint_volume(start, stop, y, width):
+        n, muted = (
+            slider if slider is not None else (volume(p) if permitted(p, "dial") else None, False)
+        )
+        rect(start, y - 2, stop - start, 4, 2)
+        ink("565656" if n is None else style["volume_track"])
+        c.fill()
+        if compact:
+            speaker(20, y, muted, 0.8)
+        if n is None:
+            return
+        end = start + (stop - start) * min(n, 100) / 100
+        if n:
+            ink(style["volume_bar"], 0.45 if muted else 1)
+            c.rectangle(start, y - 2, end - start, 4)
+            c.fill()
+        disk(end, y, 5 if hover == "slider" else 4, style["volume_thumb"])
+        if muted and not compact:
+            speaker(width - 27, y, True, 0.72)
+        else:
+            text(f"{n}%", width - 23, y, 10, style["controls"], 36, True, True)
+
+    if compact:
+        paint_volume(SMALL_START, SMALL_END, SMALL_H / 2, SMALL_W)
+        c.restore()
+        return
     title, artist, playing = details(p)
     c.save()
     rect(10, 10, 70, 70, 10)
@@ -173,18 +235,7 @@ def draw(
             c.fill()
             rect(x + 4 * d - 1, 60, 2, 10, 0.8)
             c.fill()
-    n = volume(p)
-    rect(SX, 63, EX - SX, 4, 2)
-    ink(style["volume_track"])
-    c.fill()
-    if n is not None:
-        end = SX + (EX - SX) * n / 100
-        if n:
-            ink(style["volume_bar"])
-            c.rectangle(SX, 63, end - SX, 4)
-            c.fill()
-        disk(end, 65, 5 if hover == "slider" else 4, style["volume_thumb"])
-    text(str(n) + "%" if n is not None else "—", W - 23, 65, 10, style["controls"], 36, True, True)
+    paint_volume(SX, EX, 65, W)
     c.restore()
 
 
@@ -205,6 +256,7 @@ class Panel:
             raise RuntimeError("Lyra needs Wayland with layer-shell support.")
         global W, EX
         self.layouts = {}
+        self.mode = None
         self.scale = app.opts.scale
         self.pad = app.opts.padding - 10
         W = 340 + app.opts.extra
@@ -225,9 +277,6 @@ class Panel:
         w.set_app_paintable(True)
         w.set_decorated(False)
         w.set_resizable(False)
-        w.set_size_request(
-            round((W + 2 * self.pad) * self.scale), round((H + 2 * self.pad) * self.scale)
-        )
         w.set_accept_focus(False)
         Layer.init_for_window(w)
         Layer.set_namespace(w, "lyra-music")
@@ -318,6 +367,19 @@ class Panel:
         return False
 
     def show(self):
+        mode = (self.app.compact, self.app.target, self.app.active)
+        if self.mode != mode:
+            cancel(self.write)
+            self.write = 0
+            self.drag = self.desired = self.hover = None
+            self.mode = mode
+            width, height = (SMALL_W, SMALL_H) if self.app.compact else (W, H)
+            size = (
+                round((width + 2 * self.pad) * self.scale),
+                round((height + 2 * self.pad) * self.scale),
+            )
+            self.win.set_size_request(*size)
+            self.win.resize(*size)
         if not self.shown:
             self.win.set_opacity(0 if self.app.opts.fade_in else 1)
         self.shown = True
@@ -334,9 +396,10 @@ class Panel:
 
     def paint(self, w, c):
         p = self.app.players.get(self.app.active)
-        if p:
+        if p or self.app.compact:
+            n, muted = self.app.slider()
             if self.desired is not None:
-                p = dict(p, Volume=self.desired / 100)
+                n = self.desired
             c.save()
             c.scale(self.scale, self.scale)
             draw(
@@ -348,14 +411,20 @@ class Panel:
                 radius=self.app.opts.radius,
                 style=self.app.opts.style,
                 layouts=self.layouts,
+                compact=self.app.compact,
+                slider=(n, muted),
             )
             c.restore()
         return True
 
     def flush(self):
         self.write = 0
-        if self.desired is not None:
-            self.app.set_volume(self.desired)
+        if self.desired is not None and self.mode == (
+            self.app.compact,
+            self.app.target,
+            self.app.active,
+        ):
+            self.app.write_slider(self.desired)
         self.desired = None
         return False
 
@@ -367,7 +436,7 @@ class Panel:
 
     def event(self, w, e, kind):
         p = self.app.players.get(self.app.active)
-        if not p or not self.shown:
+        if not self.shown or (not p and not self.app.compact):
             return False
         if kind == "enter-notify":
             self.inside = True
@@ -380,10 +449,17 @@ class Panel:
             if self.app.opts.hover:
                 self.reset()
         x, y = e.x / self.scale - self.pad, e.y / self.scale - self.pad
-        key = hit(x, y) if kind != "leave-notify" else None
-        n = self.desired if self.desired is not None else volume(p)
-        if key == "slider" and (n is None or not permitted(p, key)):
+        start, stop = (SMALL_START, SMALL_END) if self.app.compact else (SX, EX)
+        if self.app.compact:
+            key = "slider" if start - 8 <= x <= SMALL_W and 3 <= y <= SMALL_H - 3 else None
+        else:
+            key = hit(x, y)
+        if kind == "leave-notify":
             key = None
+        elif key == "slider":
+            n = self.desired if self.desired is not None else self.app.slider()[0]
+            if n is None:
+                key = None
         if self.hover != key:
             self.hover = key
             self.refresh()
@@ -398,17 +474,22 @@ class Panel:
                 return False
             if key == "slider":
                 self.drag = True
-                self.adjust((x - SX) * 100 / (EX - SX))
+                self.adjust((x - start) * 100 / (stop - start))
             elif key:
                 self.app.control(key)
         elif kind == "motion-notify" and self.drag:
-            self.adjust((x - SX) * 100 / (EX - SX))
+            self.adjust((x - start) * 100 / (stop - start))
         elif kind == "button-release":
             self.drag = None
         elif kind == "scroll" and key == "slider":
             d = e.direction
             S = self.Gdk.ScrollDirection
-            dy = e.get_scroll_deltas()[2] if d == S.SMOOTH else (1 if d == S.DOWN else -1)
+            if d == S.SMOOTH:
+                dy = e.get_scroll_deltas()[2]
+            elif d in (S.UP, S.DOWN):
+                dy = 1 if d == S.DOWN else -1
+            else:
+                return False
             if dy:
                 self.adjust(n - (2 if dy > 0 else -2))
         if kind in ("scroll", "button-release", "button-press") or self.drag:

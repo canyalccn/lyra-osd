@@ -119,3 +119,40 @@ app.stop_art()
 app.load_cover(meta)
 assert app.cover == thumb and not app.job
 print("Stale cover removal and embedded image release passed")
+
+# A player can omit metadata while still reporting playback and seek events.
+app.stop_art()
+p.pop("Metadata", None)
+app.focus_ready()
+assert app.panel.shown and app.cover is None
+app.panel.hide()
+app.note_position("browser", 5_000_000)
+app.note_position("browser", 0)
+assert app.reset_timer
+while app.reset_timer:
+    GLib.MainContext.default().iteration(True)
+assert app.panel.shown
+print("Focus and restart without track metadata passed")
+
+# Discard pending slider writes when the player withdraws Volume. A late
+# reply must also leave a newer write untouched after support returns.
+calls.clear()
+app.set_volume(29)
+app.set_volume(30)
+old_reply = calls.pop()
+app.changed(
+    None,
+    "browser",
+    None,
+    None,
+    None,
+    GLib.Variant("(sa{sv}as)", ("org.mpris.MediaPlayer2.Player", {}, ["Volume"])),
+)
+assert app.slider() == (None, False) and "_queued_volume" not in p
+p["Volume"] = 0.42
+app.set_volume(46)
+old_reply(())
+assert app.slider() == (46, False) and len(calls) == 1
+calls.pop()(None)
+assert app.slider() == (42, False)
+print("Invalidated volume and late replies passed")

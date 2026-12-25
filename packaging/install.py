@@ -17,6 +17,8 @@ FILES = (
     "lyra.py",
     "config.py",
     "players.py",
+    "shortcuts.py",
+    "sound.py",
     "media.py",
     "artwork.py",
     "focus.py",

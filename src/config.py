@@ -131,4 +131,22 @@ def settings(cfg, argv=None):
     opts.fade = number("fade_out_ms", 150, 0, min(500, int(opts.seconds * 500)))
     opts.fade_in = number("fade_in_ms", 0, 0, 500)
     opts.hover = cfg.get("pause_on_hover", True)
+    volume_settings(opts, cfg)
     return opts
+
+
+def volume_settings(opts, cfg):
+    group = cfg.get("volume_behaviour", {})
+    if not isinstance(group, dict):
+        raise ValueError("Expected a [volume_behaviour] table")
+    for key, default in template()["volume_behaviour"].items():
+        value = group.get(key, default)
+        if type(value) is not type(default):
+            raise ValueError(f"volume_behaviour.{key} must be {type(default).__name__}")
+        setattr(opts, key, value)
+    if opts.slider_target not in ("app", "system"):
+        raise ValueError('slider_target must be "app" or "system"')
+    if opts.app_volume_modifier not in ("Ctrl", "Shift", "Alt", "Meta"):
+        raise ValueError("app_volume_modifier must be Ctrl, Shift, Alt or Meta")
+    if not 1 <= opts.app_volume_step <= 100:
+        raise ValueError("app_volume_step must be 1 to 100")

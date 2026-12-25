@@ -15,6 +15,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in (
         "lyra.py",
         "players.py",
+        "shortcuts.py",
+        "sound.py",
         "config.py",
         "media.py",
         "artwork.py",

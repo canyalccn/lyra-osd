@@ -98,6 +98,8 @@ class Players:
         cancel(self.empty_timer)
         self.empty_timer = 0
         p = self.players[s] = {"name": short}
+        if startup and s in self.resume_levels:
+            p["_unmute"] = self.resume_levels.pop(s)
         if self.focus.required():
 
             def identify(field, kind):
@@ -127,12 +129,12 @@ class Players:
             )
 
         def ready(reply):
-            if reply and self.players.get(s) is p:
+            if reply and isinstance(reply[0], dict) and self.players.get(s) is p:
                 for k, val in clean_props(reply[0]).items():
                     p.setdefault(k, val)
                 pos = reply[0].get("Position")
                 if type(pos) is int and "_clock" not in p:
-                    p["_clock"] = (pos, time.monotonic(), details(p)[2])
+                    p["_clock"] = (pos, time.monotonic(), p.get("PlaybackStatus") == "Playing")
                 if startup and s in self.resume_order:
                     p["_recent"] = self.resume_order[s]
                 if (
@@ -143,7 +145,7 @@ class Players:
                     and eligible(short, p.get("Metadata", {}), self.opts.policy)
                 ):
                     self.active = s
-                if details(p)[2] and "last" not in p:
+                if p.get("PlaybackStatus") == "Playing" and "last" not in p:
                     self.update(s, initial=True, startup=startup)
 
         self.call(s, PATH, PROP, "GetAll", V("(s)", (PLAYER,)), ready)
@@ -165,10 +167,10 @@ class Players:
         if (
             not self.opts.reset_popup
             or self.active != s
-            or self.blocked()
-            or not p.get("last")
             or pos > 1_000_000
             or old < 2_000_000
+            or not p.get("last")
+            or self.blocked()
             or time.monotonic() - p.get("_direct_previous", -10) < 0.5
         ):
             return
@@ -185,7 +187,7 @@ class Players:
             ):
                 cancel(self.timer)
                 self.timer = 0
-                self.load_cover(p["Metadata"])
+                self.load_cover(p.get("Metadata", {}))
                 self.show()
             return False
 
@@ -200,6 +202,8 @@ class Players:
         _, delta, invalid = v.unpack()
         if "Position" in delta:
             self.note_position(s, delta["Position"])
+        if not invalid and delta.keys() == {"Position"}:
+            return
         delta = clean_props(delta)
         p = self.players[s]
         invalid = [
@@ -212,8 +216,12 @@ class Players:
             return
         for k in invalid:
             p.pop(k, None)
+        if "Volume" in invalid:
+            # A late Set reply must not resurrect an unavailable slider.
+            for field in ("_writing", "_queued_volume", "_confirmed"):
+                p.pop(field, None)
         p.update(delta)
-        if {"Metadata", "PlaybackStatus"}.intersection(list(delta) + invalid):
+        if any(k in delta or k in invalid for k in ("Metadata", "PlaybackStatus")):
             self.update(s)
         elif self.panel and s == self.active and self.panel.shown:
             self.panel.refresh()
@@ -310,12 +318,13 @@ class Players:
                 self.clear()
             return
         cancel(self.timer)
+        self.timer = 0
+        self.load_cover(meta)
         if self.opts.overlay:
-            self.timer = 0
-            self.load_cover(meta)
             self.show()
         else:
-            self.load_cover(meta)
+            cancel(self.notify_wait)
+            self.notify_wait = 0
             self.timer = GLib.timeout_add(95, self.show)
 
     def finish_pause(self):
@@ -330,7 +339,7 @@ class Players:
     def set_volume(self, n):
         sender = self.active
         p = self.players.get(sender)
-        if not p or volume(p) is None or not permitted(p, "dial"):
+        if not p or p.get("_readonly") or volume(p) is None or not permitted(p, "dial"):
             return
         level = max(0, min(100, n)) / 100
         p.setdefault("_confirmed", p["Volume"])
@@ -341,16 +350,21 @@ class Players:
         self._write_volume(sender, p, level)
 
     def _write_volume(self, sender, p, level):
-        p["_writing"] = True
+        token = p["_writing"] = object()
 
         def confirm(result):
-            if self.players.get(sender) is not p:
+            if self.players.get(sender) is not p or p.get("_writing") is not token:
                 return
             p.pop("_writing", None)
             if result is not None:
                 p["_confirmed"] = level
             pending = p.pop("_queued_volume", None)
-            if pending is not None and self.active == sender and pending != p["_confirmed"]:
+            if (
+                pending is not None
+                and self.active == sender
+                and pending != p["_confirmed"]
+                and not p.get("_readonly")
+            ):
                 p["Volume"] = pending
                 self._write_volume(sender, p, pending)
                 return

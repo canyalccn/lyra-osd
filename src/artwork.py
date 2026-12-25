@@ -47,6 +47,13 @@ class Artwork:
             track = ""
         if not self.opts.remote and art[:8].lower().startswith(("http:", "https:")):
             art = ""
+        if not art and not track and not meta.get("_thumbnail"):
+            if self.cover_key is not None:
+                previous = self.cover
+                self.stop_art()
+                if previous:
+                    self._refresh_cover()
+            return
         # The decoder falls back to cover files in the track's directory.
         # Keep that directory in the key, never the title or individual song.
         embedded = meta.get("_thumbnail") if not art else None
@@ -70,8 +77,6 @@ class Artwork:
         self.stop_art()
         if previous:
             self._refresh_cover()
-        if not art and not track and not embedded:
-            return
         self.cover_key = key
         serial = self.serial
         if embedded:
@@ -141,8 +146,7 @@ class Artwork:
                         self.misses.popitem(last=False)
                     if self.opts.debug:
                         print("No supported artwork", file=sys.stderr)
-                if self.panel and self.panel.shown:
-                    self.panel.refresh()
+                self._refresh_cover()
                 if self.notify_wait:
                     cancel(self.notify_wait)
                     self.notify_now()

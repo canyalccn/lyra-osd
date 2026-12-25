@@ -65,6 +65,9 @@ class Focus:
     def changed(self, owner):
         if not self.running or not self.required():
             return
+        if self.retry:
+            GLib.source_remove(self.retry)
+            self.retry = 0
         self.owner = owner
         self.active = None
         self.epoch += 1
@@ -73,9 +76,9 @@ class Focus:
             return
 
         def load(attempt=0):
-            self.retry = 0
             if token != self.epoch:
                 return False
+            self.retry = 0
 
             def loaded(reply):
                 if token != self.epoch:

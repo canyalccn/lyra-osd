@@ -130,9 +130,8 @@ def volume(p):
 def permitted(p, key):
     if not p.get("CanControl", True):
         return False
-    cap = {
-        "Previous": "CanGoPrevious",
-        "Next": "CanGoNext",
-        "PlayPause": "CanPause" if details(p)[2] else "CanPlay",
-    }
-    return p.get(cap.get(key, ""), True)
+    if key == "PlayPause":
+        return p.get("CanPause" if p.get("PlaybackStatus") == "Playing" else "CanPlay", True)
+    if key in ("Previous", "Next"):
+        return p.get("CanGo" + key, True)
+    return True
